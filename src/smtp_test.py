@@ -1,8 +1,8 @@
 import asyncio
 import os
+from email.message import EmailMessage
 
 import aiosmtplib
-from email.message import EmailMessage
 
 DESTINATAIRE = "votre.adresse@gmail.com"  # l'adresse de votre compte Resend
 
