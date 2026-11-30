@@ -79,7 +79,7 @@ services:
       - "8000:8000"
   currency-mcp:
     # Serveur MCP autonome : ses dépendances, son cycle de vie, sa panne.
-    build: ./src/financial_agent/agent/mcp-servers/currency
+    build: ./mcp-servers/currency
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     # Pas de "ports:" : seule l'API le joint, par le réseau interne de Compose.
