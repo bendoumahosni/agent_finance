@@ -18,6 +18,11 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    # Préfixe public sous lequel l'API est servie. Vide en développement
+    # (uvicorn répond à la racine), "/api" en production où Caddy place
+    # le frontend à la racine. Sert à Swagger pour générer les bonnes URLs.
+    root_path: str = ""
+
     # --- CORS ---
     # Origines autorisées à appeler l'API depuis un navigateur.
     # En production, Caddy sert le frontend et l'API sur la MÊME origine :

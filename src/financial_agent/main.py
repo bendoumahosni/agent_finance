@@ -156,9 +156,10 @@ def create_app(lifespan_handler=lifespan) -> FastAPI:
 
     app = FastAPI(
         title="Financial Agent API",
+        description="API de conversation avec un agent financier",
         version=__version__,
         lifespan=lifespan_handler,
-        root_path="/api",
+        root_path=settings.root_path,
     )
 
     # Monté seulement si des origines sont déclarées : en production la
