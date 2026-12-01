@@ -1,5 +1,13 @@
 {$DOMAIN} {
-    reverse_proxy api:8000
+    # handle_path retire le préfixe : /api/chat arrive en /chat sur l'API
+    handle_path /api/* {
+        reverse_proxy api:8000
+    }
+
+    # Tout le reste va au frontend
+    handle {
+        reverse_proxy frontend:80
+    }
 }
 
 auth.{$DOMAIN} {

@@ -74,6 +74,11 @@ services:
         condition: service_started
     # Aucun "ports" : seul Caddy parle à l'API.
 
+  frontend:
+    image: ghcr.io/bendoumahosni/financial-agent-frontend:latest
+    restart: unless-stopped
+    # Pas de "ports" : seul Caddy le joint.
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -89,6 +94,7 @@ services:
     depends_on:
       - api
       - keycloak
+      - frontend
 
 volumes:
   pgdata:
