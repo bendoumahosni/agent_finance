@@ -1,7 +1,11 @@
 # Lancer explicitement :
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml up -d
 # Le -f est obligatoire : sans lui Compose chargerait aussi
 # docker-compose.override.yml, qui monte le code et active --reload.
+#
+# Plus aucun "build:" : la VM ne compile rien, elle tire des images déjà
+# construites et testées par la CI. IMAGE_TAG permet de revenir en arrière
+# en pointant sur un SHA précédent.
 
 services:
   db:
@@ -18,13 +22,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # Aucun "ports" : la base n'est joignable que par le réseau interne.
 
-  # Service à usage unique : applique les migrations puis s'arrête.
-  # L'API ne démarre qu'une fois qu'il a réussi — c'est ce qui supprime
-  # définitivement les "relation ... does not exist".
   migrate:
-    build: .
+    image: ghcr.io/bendoumahosni/agent_finance/api:${IMAGE_TAG:-latest}
     command: alembic upgrade head
     env_file: .env
     environment:
@@ -41,8 +41,6 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      # Derrière Caddy : sans ça, Keycloak émet des URLs pointant vers
-      # le conteneur au lieu de l'adresse publique.
       KC_HOSTNAME: https://auth.${DOMAIN}
       KC_PROXY_HEADERS: xforwarded
       KC_HTTP_ENABLED: "true"
@@ -50,13 +48,13 @@ services:
       - keycloak_data:/opt/keycloak/data
 
   currency-mcp:
-    build: ./mcp-servers/currency
+    image: ghcr.io/bendoumahosni/agent_finance/currency-mcp:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
 
   api:
-    build: .
+    image: ghcr.io/bendoumahosni/agent_finance/api:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -64,7 +62,6 @@ services:
       OIDC_ISSUER: https://auth.${DOMAIN}/realms/${KEYCLOAK_REALM}
       OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM}/protocol/openid-connect/certs
       OIDC_AUDIENCE: ${OIDC_AUDIENCE}
-      PUBLIC_BASE_URL: https://${DOMAIN}
     depends_on:
       db:
         condition: service_healthy
@@ -72,12 +69,10 @@ services:
         condition: service_completed_successfully
       currency-mcp:
         condition: service_started
-    # Aucun "ports" : seul Caddy parle à l'API.
 
   frontend:
     image: ghcr.io/bendoumahosni/financial-agent-frontend:latest
     restart: unless-stopped
-    # Pas de "ports" : seul Caddy le joint.
 
   caddy:
     image: caddy:2-alpine
