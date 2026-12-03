@@ -9,8 +9,6 @@ jobs:
   quality:
     runs-on: ubuntu-latest
 
-    # Les tests d'intégration ont besoin d'une vraie base : les identifiants
-    # correspondent à ceux que tests/conftest.py pose par défaut.
     services:
       postgres:
         image: postgres:16
@@ -40,8 +38,6 @@ jobs:
       - name: Installer le paquet et les outils
         run: pip install -e ".[dev]"
 
-      # Les trois portes, de la plus rapide à la plus lente : un échec de
-      # formatage ne doit pas attendre la fin des tests pour être signalé.
       - name: Lint
         run: ruff check src tests
 
@@ -53,3 +49,70 @@ jobs:
 
       - name: Tests
         run: pytest -q
+
+  deploy:
+    # Ne démarre que si "quality" a réussi, et seulement sur master :
+    # une pull request est vérifiée mais jamais déployée.
+    needs: quality
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Deux tags par image : "latest" pour l'usage courant, le SHA du
+      # commit pour pouvoir revenir en arrière précisément.
+      - name: Image de l'API
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/api:latest
+            ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image du serveur MCP
+        uses: docker/build-push-action@v6
+        with:
+          context: ./mcp-servers/currency
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/currency-mcp:latest
+            ghcr.io/${{ github.repository }}/currency-mcp:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Déployer sur la VM
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            set -e
+            cd ~/agent_finance
+            git pull
+
+            echo "${{ secrets.GHCR_TOKEN }}" \
+              | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
+
+            # Le tag est passé par l'environnement du shell, qui a priorité
+            # sur le .env : les deux commandes voient la même valeur.
+            export IMAGE_TAG=${{ github.sha }}
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d
+
+            # Les anciennes images s'accumulent et remplissent le disque.
+            docker image prune -f
